@@ -221,17 +221,54 @@ button { color: inherit; }
 .chip-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .chip-btn[hidden] { display: none; }
 
-/* バージョン(チケット風) */
+/* バージョン:上に「最新」を大きく、下に「ほかのバージョン」を小さな札で並べる */
 .versions {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-  gap: 10px;
-  max-height: 252px;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   /* 上はLATEST札(はみ出し分)、左右はチケットの切れ込みが切れないよう余白を確保 */
-  padding: 12px 8px 8px 6px;
-  -webkit-overflow-scrolling: touch;
+  padding: 10px 8px 4px 6px;
 }
+
+.vlabel {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+
+/* ほかのバージョン(小さな札) */
+.vgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.vgrid .ver { padding: 6px 8px 5px; border-width: 1.5px; border-radius: 8px; gap: 1px; }
+.vgrid .ver::before,
+.vgrid .ver::after { display: none; }
+.vgrid .ver__num { font-size: 14px; }
+.vgrid .ver__date { font-size: 9px; }
+.vgrid .ver--long .ver__num { font-size: 11.5px; }
+.vgrid .ver.is-current .ver__num::after { content: none; }
+
+/* 「もっと見る」ボタン */
+.vmore {
+  appearance: none;
+  align-self: flex-start;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1.5px dashed var(--ink-3);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.vmore:active { background: var(--paper-2); }
+.vmore:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
 
 .ver {
   appearance: none;
@@ -283,6 +320,42 @@ button { color: inherit; }
   border: 1.5px solid var(--line);
   background: var(--sun);
 }
+/* 最新バージョン(大きい札) */
+.ver--hero {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--sun-soft);
+}
+.ver__main { display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; }
+.ver--hero .ver__num { font-size: 28px; }
+.ver__sub {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--ink-2);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+.ver__go {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.ver.ver--hero.is-current .ver__num::after { content: none; }
+.ver--hero.is-current .ver__sub { color: #d7ebe6; }
 .ver.is-selected { background: var(--sea-soft); }
 .ver.is-current { background: var(--sea); color: var(--paper); }
 .ver.is-current .ver__date { color: #bfe0da; }
@@ -358,6 +431,44 @@ button { color: inherit; }
   flex-wrap: wrap;
 }
 .notes__title { margin: 0; font-size: 15px; font-weight: 900; }
+
+/* 更新履歴を閉じる/開く(WORKSHOPと同じ +/− ボタン) */
+.notes__toggle {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  /* 押しやすいよう、見た目より広いタップ範囲にする */
+  padding: 6px;
+  margin: -6px -2px -6px -6px;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+.notes__toggle-icon {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  background: var(--sun);
+  position: relative;
+}
+.notes__toggle-icon::before,
+.notes__toggle-icon::after {
+  content: '';
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 10px; height: 2.5px;
+  margin: -1.25px 0 0 -5px;
+  background: var(--ink);
+  border-radius: 2px;
+  transition: transform 0.2s ease;
+}
+.notes__toggle-icon::after { transform: rotate(0deg); }
+.notes.is-collapsed .notes__toggle-icon::after { transform: rotate(90deg); }
+.notes__toggle:focus-visible { outline: 3px solid var(--sun); outline-offset: 0; border-radius: 8px; }
+.notes.is-collapsed .notes__list { display: none; }
+.notes.is-collapsed .notes__head { border-bottom: 0; padding-bottom: 12px; }
 .notes__legend { display: flex; gap: 4px; }
 
 /* パネル全体をタップすると拡大表示(ポップアップ)が開く */
@@ -966,7 +1077,7 @@ body.is-modal-open { overflow: hidden; }
 .modal[hidden] { display: none; }
 
 .modal__card {
-  width: min(880px, 100%);
+  width: min(1280px, 100%);
   max-height: 100%;
   display: flex;
   flex-direction: column;
@@ -1091,7 +1202,6 @@ body.is-dragging .drop-overlay { display: flex; }
   .save-pill { font-size: 10.5px; padding: 5px 10px; }
   .preview__stage { height: 62vh; min-height: 320px; }
   .preview__label { display: none; }
-  .versions { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); }
   .editor__note { display: none; }
 }
 

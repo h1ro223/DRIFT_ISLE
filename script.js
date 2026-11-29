@@ -1774,6 +1774,8 @@
     currentKey: 'pd_current_build', // 最後に起動したビルド
     tabKey: 'pd_build_tab', // 最後に開いていたタブ
     workshopKey: 'pd_workshop_open',
+    notesKey: 'pd_notes_open', // 更新履歴の開閉
+    olderVisible: 8, // 「ほかのバージョン」にまず出す数(残りは「もっと見る」)
   };
 
   const buildEls = {
@@ -1795,6 +1797,7 @@
     status: {}, // { new: { text, warn } }
     ready: {},
     busyKey: '',
+    olderOpen: {}, // 「ほかのバージョン」を全部開いているか(プロジェクトごと)
   };
 
   const projectById = (id) => BUILDS.projects.find((p) => p.id === id) || null;
@@ -1986,6 +1989,51 @@
     return li;
   }
 
+  // バージョンの札(最新=大きい札 / それ以外=小さい札)を作る
+  function makeVerButton(project, v, o) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ver';
+    btn.setAttribute('role', 'listitem');
+    btn.dataset.key = o.key;
+    btn.title = `${v.version} をプレイ`;
+    if (o.isCurrent) btn.classList.add('is-current');
+    if (o.isSelected) btn.classList.add('is-selected');
+    if (o.isLoading) btn.classList.add('is-loading');
+    if (v.version.length > 5) btn.classList.add('ver--long'); // 長い名前は小さめの字で収める
+
+    const num = document.createElement('span');
+    num.className = 'ver__num';
+    num.textContent = v.version;
+    const date = document.createElement('span');
+    date.className = 'ver__date';
+
+    if (o.hero) {
+      btn.classList.add('ver--hero');
+      date.textContent = v.date || v.file;
+      const main = document.createElement('span');
+      main.className = 'ver__main';
+      main.append(num, date);
+      const sub = document.createElement('span');
+      sub.className = 'ver__sub';
+      // 「v12：〜」の頭の重複を取って、そのバージョンの一言だけ見せる
+      sub.textContent = v.title.replace(/^v?[\d.]+\s*[：:]\s*/i, '');
+      const go = document.createElement('span');
+      go.className = 'ver__go';
+      go.textContent = o.isCurrent ? '↻ 読み直す' : '▶ 遊ぶ';
+      const flag = document.createElement('span');
+      flag.className = 'ver__flag';
+      flag.textContent = 'LATEST';
+      btn.append(main, sub, go, flag);
+    } else {
+      // 小さい札は日付を「月-日」に縮める(年は更新履歴で確認できる)
+      date.textContent = /^\d{4}-\d{2}-\d{2}$/.test(v.date) ? v.date.slice(5) : (v.date || (project.zips ? 'zip' : v.file));
+      btn.append(num, date);
+    }
+    btn.addEventListener('click', () => loadBuild(project, v));
+    return btn;
+  }
+
   function renderVersionsPanel(project) {
     const versions = buildState.versions[project.id];
     const playing = playingBuild();
@@ -2012,37 +2060,25 @@
     const selected = buildState.selected[project.id]
       || (playing && playing.project === project.id ? playing.version : latest);
 
+    let heroBtn = null;
+    const olderBtns = [];
+
     // 新しい順に並べる
     versions.slice().reverse().forEach((v) => {
       const key = buildKey(project.id, v.version);
       const isCurrent = !!(playing && playing.project === project.id && playing.version === v.version);
 
-      // チケット
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'ver';
-      btn.setAttribute('role', 'listitem');
-      btn.dataset.key = key;
-      btn.title = `${v.version} をプレイ`;
-      if (isCurrent) btn.classList.add('is-current');
-      if (v.version === selected) btn.classList.add('is-selected');
-      if (buildState.busyKey === key) btn.classList.add('is-loading');
-      const num = document.createElement('span');
-      num.className = 'ver__num';
-      num.textContent = v.version;
-      const date = document.createElement('span');
-      date.className = 'ver__date';
-      date.textContent = v.date || (project.zips ? 'zip' : v.file);
-      if (v.version.length > 5) btn.classList.add('ver--long'); // 長い名前は小さめの字で収める
-      btn.append(num, date);
-      if (showLatest && v.version === latest) {
-        const flag = document.createElement('span');
-        flag.className = 'ver__flag';
-        flag.textContent = 'LATEST';
-        btn.appendChild(flag);
-      }
-      btn.addEventListener('click', () => loadBuild(project, v));
-      buildEls.list.appendChild(btn);
+      // 札(最新=大きい札 / それ以外=小さい札)
+      const isHero = showLatest && v.version === latest;
+      const btn = makeVerButton(project, v, {
+        key,
+        hero: isHero,
+        isCurrent,
+        isSelected: v.version === selected,
+        isLoading: buildState.busyKey === key,
+      });
+      if (isHero) heroBtn = btn;
+      else olderBtns.push({ btn, version: v.version, active: isCurrent || v.version === selected });
 
       // 更新履歴
       const li = document.createElement('li');
@@ -2109,6 +2145,42 @@
       li.appendChild(card);
       buildEls.notes.appendChild(li);
     });
+
+    // バージョン一覧の組み立て:最新(大)→ほかのバージョン(小)。多い時は一部だけ出して「もっと見る」
+    if (heroBtn) buildEls.list.appendChild(heroBtn);
+    if (olderBtns.length) {
+      const wrap = document.createElement('div');
+      if (heroBtn) {
+        const label = document.createElement('p');
+        label.className = 'vlabel';
+        label.textContent = `ほかのバージョン(${olderBtns.length})`;
+        wrap.appendChild(label);
+      }
+      const limit = project.zips ? olderBtns.length : BUILDS.olderVisible;
+      const hiddenActive = olderBtns.slice(limit).some((o) => o.active); // 遊び中の版が隠れないように
+      const open = !!buildState.olderOpen[project.id] || hiddenActive;
+      const grid = document.createElement('div');
+      grid.className = 'vgrid';
+      grid.setAttribute('role', 'list');
+      (open ? olderBtns : olderBtns.slice(0, limit)).forEach((o) => grid.appendChild(o.btn));
+      wrap.appendChild(grid);
+      buildEls.list.appendChild(wrap);
+
+      if (olderBtns.length > limit) {
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'vmore';
+        more.setAttribute('aria-expanded', String(open));
+        more.textContent = open ? '▲ 古いバージョンをたたむ' : `▼ 古いバージョンをもっと見る(${olderBtns.length - limit})`;
+        // 遊び中の版が隠れている時は、たたむ操作はできない(常に開いたまま)
+        more.disabled = hiddenActive && open && !buildState.olderOpen[project.id];
+        more.addEventListener('click', () => {
+          buildState.olderOpen[project.id] = !open;
+          renderBuilds();
+        });
+        buildEls.list.appendChild(more);
+      }
+    }
   }
 
   function renderFolderPanel(project) {
@@ -2243,6 +2315,19 @@
     setWorkshop(!buildEls.workshop.classList.contains('is-open'));
   });
 
+  // ---------- 更新履歴の開閉(WORKSHOPと同じ +/− ボタン) ----------
+  const notesEls = { panel: document.querySelector('.notes'), toggle: $('notesToggle') };
+
+  function setNotesOpen(open, save) {
+    notesEls.panel.classList.toggle('is-collapsed', !open);
+    notesEls.toggle.setAttribute('aria-expanded', String(open));
+    notesEls.toggle.setAttribute('aria-label', open ? '更新履歴を閉じる' : '更新履歴を開く');
+    if (save) writeJSON(BUILDS.notesKey, open);
+  }
+  notesEls.toggle.addEventListener('click', () => {
+    setNotesOpen(notesEls.panel.classList.contains('is-collapsed'), true);
+  });
+
   // ---------- 更新履歴の拡大表示(ポップアップ) ----------
   // 更新履歴パネルをタップ(または「大きく見る」)で、前面に大きく表示する
   const modalEls = {
@@ -2280,7 +2365,7 @@
 
   // 「遊ぶ」「読み直す」ボタン以外のどこを押しても開く
   modalEls.panel.addEventListener('click', (e) => {
-    if (e.target.closest('.note__play')) return;
+    if (e.target.closest('.note__play, .notes__toggle')) return; // 開閉ボタンではポップアップを開かない
     openNotesModal();
   });
 
@@ -2313,6 +2398,7 @@
   // 起動時:一覧を取得して、初回(何も復元されなかった時)は最新版を自動で起動
   async function initBuilds(restored) {
     setWorkshop(readJSON(BUILDS.workshopKey) === true);
+    setNotesOpen(readJSON(BUILDS.notesKey) !== false, false); // 初期は開いた状態
     const cur = readJSON(BUILDS.currentKey);
     const savedTab = readJSON(BUILDS.tabKey);
     buildState.tab = (cur && projectById(cur.project) && playingBuild()) ? cur.project
