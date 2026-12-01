@@ -4,11 +4,13 @@
 //  ・PeerJS の接続の仲介（/island）…… つなぐ時の最初だけ使う。遊んでいる間の通信は、プレイヤーどうしが直接やりとりする（サーバーを通らないので、ラグは増えない）
 //  ・部屋の番号の割り当て・公開ルームの一覧・部屋番号からの検索（回数制限つき）
 //  ・部屋の中身（島・持ち物など）は、サーバーには保存しない
+//  ・フレンド機能（/island/fr、v13）…… friends.js。オンラインの人の情報をメモリに置くだけで、何も保存しない
 // =====================================================================
 const http = require('http');
 const crypto = require('crypto');
 const express = require('express');
 const { ExpressPeerServer } = require('peer');
+const friends = require('./friends');   // v13：フレンド機能
 
 const PORT = Number(process.env.PORT) || 10000;
 // ゲームを置いている場所（ここから来た通信だけ受け付ける）。ほかにも足したい時は、Render の環境変数 ALLOW_ORIGINS に「,」区切りで書く
@@ -126,6 +128,9 @@ app.get('/island/find', guard, (req, res) => {
   if (!visible(r)) { res.status(404).json({ ok: false, why: 'off' }); return; }   // ホストが接続用サーバーから一時的にはなれている（回数には数えない）
   res.json({ ok: true, room: r.room, peer: r.peer, info: r.info });
 });
+
+// ---- フレンド（v13）：/island/fr/sync・req・ans・inv（404 を返す処理より前に置く） ----
+app.use('/island/fr', guard, friends());
 
 // ---- 古い部屋・回数の記録のそうじ ----
 setInterval(() => {
